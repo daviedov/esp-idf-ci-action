@@ -26,12 +26,53 @@ runs:
           exit 1
         fi
 
+        WORKSPACE_DIR="${GITHUB_WORKSPACE%/}"
+        CONTAINER_ID=""
+        if [ -f /.dockerenv ]; then
+          if [ -n "${HOSTNAME:-}" ] && docker inspect "${HOSTNAME}" >/dev/null 2>&1; then
+            CONTAINER_ID="${HOSTNAME}"
+          else
+            CANDIDATE="$(grep -oE '/containers/[0-9a-f]{64}/' /proc/self/mountinfo 2>/dev/null | head -n 1 | cut -d/ -f3 || true)"
+            if [ -z "${CANDIDATE}" ]; then
+              CANDIDATE="$(grep -oE '[0-9a-f]{64}' /proc/self/cgroup 2>/dev/null | head -n 1 || true)"
+            fi
+            if [ -n "${CANDIDATE}" ] && docker inspect "${CANDIDATE}" >/dev/null 2>&1; then
+              CONTAINER_ID="${CANDIDATE}"
+            fi
+          fi
+        fi
+
+        HAS_WORKSPACE_MOUNT=false
+        if [ -n "${CONTAINER_ID}" ]; then
+          while IFS= read -r dest; do
+            dest="${dest%/}"
+            if [ -n "${dest}" ] && { [ "${WORKSPACE_DIR}" = "${dest}" ] || [[ "${WORKSPACE_DIR}" == "${dest}/"* ]]; }; then
+              HAS_WORKSPACE_MOUNT=true
+              break
+            fi
+          done < <(docker inspect --format '{{range .Mounts}}{{.Destination}}{{"\n"}}{{end}}' "${CONTAINER_ID}")
+        fi
+
+        if [ "${HAS_WORKSPACE_MOUNT}" = true ]; then
+          echo "Detected containerized runner (${CONTAINER_ID}); sharing workspace via --volumes-from"
+          DOCKER_MOUNT_ARGS=(
+            --volumes-from "${CONTAINER_ID}"
+            -w "${WORKSPACE_DIR}"
+            -e "GITHUB_WORKSPACE=${WORKSPACE_DIR}"
+          )
+        else
+          HOST_WORKSPACE="${GITEA_DOCKER_WORKSPACE:-${WORKSPACE_DIR}}"
+          DOCKER_MOUNT_ARGS=(
+            -v "${HOST_WORKSPACE}:/github/workspace"
+            -w /github/workspace
+            -e GITHUB_WORKSPACE=/github/workspace
+          )
+        fi
+
         docker run --rm \
           --entrypoint /bin/bash \
-          -v "${GITHUB_WORKSPACE}:/github/workspace" \
-          -w /github/workspace \
+          "${DOCKER_MOUNT_ARGS[@]}" \
           -e BUILD_PATH \
-          -e GITHUB_WORKSPACE=/github/workspace \
           -e CI=true \
           "espressif/idf:${IDF_VERSION_TAG}" \
           -c '
