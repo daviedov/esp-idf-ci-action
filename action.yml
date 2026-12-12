@@ -69,10 +69,23 @@ runs:
           )
         fi
 
+        DOCKER_ENV_ARGS=()
+        while IFS= read -r var; do
+          case "${var}" in
+            PATH|HOME|USER|LOGNAME|HOSTNAME|PWD|OLDPWD|SHLVL|_|SHELL|TERM|\
+            LD_LIBRARY_PATH|GITHUB_WORKSPACE|IDF_VERSION_TAG|\
+            IDF_PATH|IDF_TOOLS_PATH|IDF_PYTHON_ENV_PATH|IDF_CLONE_BRANCH_OR_TAG|\
+            OPENOCD_SCRIPTS|PYTHONPATH|PYTHONHOME|VIRTUAL_ENV)
+              continue
+              ;;
+          esac
+          DOCKER_ENV_ARGS+=(-e "${var}")
+        done < <(compgen -e)
+
         docker run --rm \
           --entrypoint /bin/bash \
           "${DOCKER_MOUNT_ARGS[@]}" \
-          -e BUILD_PATH \
+          "${DOCKER_ENV_ARGS[@]}" \
           -e CI=true \
           "espressif/idf:${IDF_VERSION_TAG}" \
           -c '
