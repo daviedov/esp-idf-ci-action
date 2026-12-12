@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 set -e
 
-echo "ESP-IDF version: ${IDF_VERSION}"
+CODE_PATH="${1:-}"
 
-CODE_PATH="$1"
+git config --global --add safe.directory '*'
 
-. $IDF_PATH/export.sh
+. "${IDF_PATH}/export.sh"
 
-cd "${CODE_PATH}"
+echo "ESP-IDF version: $(idf.py --version)"
+
+if [ -n "${CODE_PATH}" ]; then
+  cd "${CODE_PATH}"
+fi
 
 idf.py build

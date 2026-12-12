@@ -2,15 +2,38 @@ name: "Espressif IoT Development Framework (ESP-IDF)"
 description: "This action builds your firmware for ESP32 directly in GitHub using an ESP-IDF Docker environment."
 
 inputs:
+  idf_version:
+    description: "ESP-IDF Docker image tag (from espressif/idf, e.g. v5.5.1, release-v5.5, latest)"
+    required: false
+    default: "v5.5.1"
   path:
-    description: "Relative path under $GITHUB_WORKSPACE to place the repository"
+    description: "Relative path under $GITHUB_WORKSPACE containing the ESP-IDF project"
     required: false
     default: ""
 
 runs:
-  using: "docker"
-  image: "Dockerfile"
-  args:
-    - ${{ inputs.path }}
-  env:
-    BUILD_PATH: ${{ inputs.path }}
+  using: "composite"
+  steps:
+    - name: Build ESP-IDF project in Docker
+      shell: bash
+      env:
+        IDF_VERSION_TAG: ${{ inputs.idf_version }}
+        BUILD_PATH: ${{ inputs.path }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        if [ -z "${IDF_VERSION_TAG}" ]; then
+          echo "::error::Input 'idf_version' must not be empty."
+          exit 1
+        fi
+
+        docker run --rm \
+          --entrypoint /bin/bash \
+          -v "${GITHUB_WORKSPACE}:/github/workspace" \
+          -v "${ACTION_PATH}/entrypoint.sh:/entrypoint.sh:ro" \
+          -w /github/workspace \
+          -e BUILD_PATH \
+          -e GITHUB_WORKSPACE=/github/workspace \
+          -e CI=true \
+          "espressif/idf:${IDF_VERSION_TAG}" \
+          /entrypoint.sh "${BUILD_PATH}"
