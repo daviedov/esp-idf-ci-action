@@ -19,7 +19,6 @@ runs:
       env:
         IDF_VERSION_TAG: ${{ inputs.idf_version }}
         BUILD_PATH: ${{ inputs.path }}
-        ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
         if [ -z "${IDF_VERSION_TAG}" ]; then
@@ -30,10 +29,18 @@ runs:
         docker run --rm \
           --entrypoint /bin/bash \
           -v "${GITHUB_WORKSPACE}:/github/workspace" \
-          -v "${ACTION_PATH}/entrypoint.sh:/entrypoint.sh:ro" \
           -w /github/workspace \
           -e BUILD_PATH \
           -e GITHUB_WORKSPACE=/github/workspace \
           -e CI=true \
           "espressif/idf:${IDF_VERSION_TAG}" \
-          /entrypoint.sh "${BUILD_PATH}"
+          -c '
+            set -e
+            git config --global --add safe.directory "*"
+            . "${IDF_PATH}/export.sh"
+            echo "ESP-IDF version: $(idf.py --version)"
+            if [ -n "${BUILD_PATH}" ]; then
+              cd "${BUILD_PATH}"
+            fi
+            idf.py build
+          '
